@@ -1,0 +1,4 @@
+interface:
+  display_name: "QRWatch"
+  short_description: "Operate and package Windows QR screen watcher"
+  default_prompt: "Use $qrwatch to configure, test, or package the local Windows QR code watcher safely."

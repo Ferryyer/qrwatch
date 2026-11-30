@@ -1,0 +1,51 @@
+# Local machine and editor state
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Secrets and local environment overrides
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.pytest-tmp/
+pytest-cache-files-*/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Generated build output
+build/
+dist/
+*.egg-info/
+.eggs/
+coverage/
+
+# Local artifacts and temporary output
+artifacts/
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+tmp/
+temp/

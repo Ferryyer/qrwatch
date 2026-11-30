@@ -1,0 +1,9 @@
+{
+  "name": "qrwatch",
+  "description": "Privacy-safe Windows desktop QR-code screen watcher with SHA-256 deduplication, dry-run safety, QQ Mail / SMTP alerts, and PyInstaller packaging.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Ferryyer"
+  },
+  "skills": ["./skills/qrwatch"]
+}
