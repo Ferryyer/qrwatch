@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
+import stat
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-
-SCREENSHOT_GLOB = "*.png"
+TIMESTAMP_FORMAT = "%Y%m%dT%H%M%S%f"
+RETAINED_NAME = re.compile(r"qrwatch-([0-9]{8}T[0-9]{12})-monitor-(?:0|[1-9][0-9]*)\.png")
 
 
 @dataclass(frozen=True)
@@ -25,15 +27,26 @@ def retained_screenshot_path(
     """Return a deterministic local screenshot path for a captured frame."""
 
     if captured_at.tzinfo is None:
-        timestamp = captured_at.strftime("%Y%m%dT%H%M%S%f")
+        timestamp = captured_at.strftime(TIMESTAMP_FORMAT)
     else:
-        timestamp = captured_at.astimezone().strftime("%Y%m%dT%H%M%S%f")
+        timestamp = captured_at.astimezone().strftime(TIMESTAMP_FORMAT)
     safe_source = "".join(
         character if character.isalnum() else "-"
         for character in source.lower()
     ).strip("-")
     suffix = f"-{safe_source}" if safe_source else ""
     return Path(screenshot_dir) / f"qrwatch-{timestamp}{suffix}.png"
+
+
+def _is_automatic_name(name: str) -> bool:
+    match = RETAINED_NAME.fullmatch(name)
+    if match is None:
+        return False
+    try:
+        datetime.strptime(match[1], TIMESTAMP_FORMAT)
+    except ValueError:
+        return False
+    return True
 
 
 def prune_screenshots(
@@ -43,7 +56,7 @@ def prune_screenshots(
     max_age_days: float,
     now: datetime | None = None,
 ) -> ScreenshotRetentionSummary:
-    """Delete retained screenshots over the configured count or age limits."""
+    """Apply age and count limits only to automatically named monitor PNGs."""
 
     if max_count <= 0:
         raise ValueError("screenshot max count must be greater than zero")
@@ -60,20 +73,22 @@ def prune_screenshots(
         current_time = current_time.astimezone()
     cutoff = current_time - timedelta(days=max_age_days)
     cutoff_timestamp = cutoff.timestamp()
-    retained: list[Path] = []
+    retained: list[tuple[int, Path]] = []
 
-    for path in directory.glob(SCREENSHOT_GLOB):
-        if not path.is_file():
+    for path in directory.glob("qrwatch-*.png"):
+        if not _is_automatic_name(path.name):
             continue
-        stat = path.stat()
-        if stat.st_mtime < cutoff_timestamp:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            continue
+        if info.st_mtime < cutoff_timestamp:
             path.unlink()
             deleted += 1
         else:
-            retained.append(path)
+            retained.append((info.st_mtime_ns, path))
 
-    retained.sort(key=lambda path: path.stat().st_mtime, reverse=True)
-    for path in retained[max_count:]:
+    retained.sort(reverse=True)
+    for _, path in retained[max_count:]:
         path.unlink()
         deleted += 1
 

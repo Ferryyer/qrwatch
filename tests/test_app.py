@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
 
 import numpy as np
 
@@ -154,13 +153,19 @@ def test_capture_once_dispatches_deduplicated_notification_events(monkeypatch):
     assert summary.notifications_failed == 0
 
 
-def test_capture_once_saves_retained_screenshot_when_enabled(monkeypatch):
+def test_disabled_retention_does_not_clean_on_startup(monkeypatch):
+    config = load_config(env={"QRWATCH_SAVE_SCREENSHOTS": "false"})
+
+    def unexpected_cleanup(*args, **kwargs):
+        raise AssertionError("disabled retention attempted to prune files")
+
+    monkeypatch.setattr("qrwatch.app.prune_screenshots", unexpected_cleanup)
+    QRWatchApp(config).prune_screenshots()
+
+
+def test_capture_once_saves_retained_screenshot_when_enabled(monkeypatch, tmp_path):
     captured_at = datetime(2026, 5, 10, 12, tzinfo=timezone.utc)
-    screenshot_dir = Path("artifacts/test-screenshots/app-retention")
-    screenshot_dir.mkdir(parents=True, exist_ok=True)
-    for path in screenshot_dir.iterdir():
-        if path.is_file():
-            path.unlink()
+    screenshot_dir = tmp_path
     frame = Frame(
         width=4,
         height=3,
@@ -203,12 +208,6 @@ def test_capture_once_saves_retained_screenshot_when_enabled(monkeypatch):
     assert saved_paths[0].name.endswith("-monitor-1.png")
     assert summary.capture_saved_path == saved_paths[0]
     assert saved_paths[0].exists()
-
-    saved_paths[0].unlink()
-    try:
-        screenshot_dir.rmdir()
-    except OSError:
-        pass
 
 
 def test_capture_once_counts_notification_failures(monkeypatch):

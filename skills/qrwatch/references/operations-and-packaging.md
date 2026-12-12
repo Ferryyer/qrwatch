@@ -23,7 +23,7 @@ QRWATCH_SCREENSHOT_MAX_AGE_DAYS=1
 
 - **QQ Mail (`qq-mail`)**: Uses `smtp.qq.com:465` (`QRWATCH_SMTP_USE_SSL=true`) with a QQ Mail third-party SMTP authorization code (never your main QQ account password).
 - **Generic SMTP (`email`)**: Supports either implicit TLS (`QRWATCH_SMTP_USE_SSL=true`, typically port `465`) or `STARTTLS` (`QRWATCH_SMTP_USE_SSL=false`, typically port `587`).
-- **Screenshot pruning**: When `QRWATCH_SAVE_SCREENSHOTS=true`, old PNGs in `QRWATCH_SCREENSHOT_DIR` are automatically pruned by `QRWATCH_SCREENSHOT_MAX_COUNT` and `QRWATCH_SCREENSHOT_MAX_AGE_DAYS`.
+- **Screenshot pruning** applies only when `QRWATCH_SAVE_SCREENSHOTS=true`. Use a dedicated folder and reserve names like `qrwatch-20260510T120000000000-monitor-1.png` for automatic captures. Only regular files with this name pattern count toward the age and count limits. Disabling automatic saving also stops cleanup. Dry-run can still save images if requested.
 
 ## PyInstaller Windows Packaging and Troubleshooting
 
