@@ -103,6 +103,8 @@ class QRWatchApp:
     def prune_screenshots(self) -> None:
         """Apply configured screenshot retention limits."""
 
+        if not self.config.save_screenshots:
+            return
         prune_screenshots(
             self.config.screenshot_dir,
             max_count=self.config.screenshot_max_count,

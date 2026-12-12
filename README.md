@@ -16,7 +16,7 @@ QRWatch is a local Windows QR detection watcher and Agent Skill. It captures des
   - Continuous background watcher (`--run`)
   - Windows system tray app (`--tray`)
 - **Email notifications**: Built-in SSL/STARTTLS SMTP notifier compatible with QQ Mail (`qq-mail`) and standard SMTP servers (`email`).
-- **Optional screenshot retention**: Automatic pruning by maximum file count and age in days.
+- **Optional screenshot retention**: Limit automatically saved monitor screenshots by file count and age.
 - **Windows standalone build**: PyInstaller spec and PowerShell build script for `QRWatch.exe`.
 
 ## Setup
@@ -55,7 +55,7 @@ npx skills add Ferryyer/qrwatch
 
 ### Dry-Run Mode (Default)
 
-By default, `QRWATCH_DRY_RUN=true` and `QRWATCH_NOTIFY_PROVIDER=dry-run`. No external messages are sent, and QR payload contents are never printed or written to disk.
+By default, `QRWATCH_DRY_RUN=true` and `QRWATCH_NOTIFY_PROVIDER=dry-run`. No external messages are sent. Logs and deduplication state exclude the decoded QR text. A screenshot saved with `--save-capture` or automatic retention can still show the original code.
 
 ```powershell
 # Exercise notifier composition without capturing the screen
@@ -143,6 +143,14 @@ Configuration is loaded from an optional dotenv-style file (`--config` or `QRWAT
 | `QRWATCH_SMTP_PASSWORD` | *(unset)* | SMTP password or authorization code. |
 | `QRWATCH_NOTIFY_FROM` | `QRWATCH_SMTP_USERNAME` | Optional `From` header override. |
 | `QRWATCH_NOTIFY_TO` | *(unset)* | Recipient email address for alerts. |
+
+### Screenshot cleanup · 截图清理
+
+Use a dedicated screenshot folder. With automatic saving enabled, QRWatch checks this folder at background startup and after each automatic save. Only regular files matching its monitor naming pattern, such as `qrwatch-20260510T120000000000-monitor-1.png`, count toward the limits. Cleanup uses modification time. Keep this name format reserved for automatic captures. Other PNGs, symbolic links and nested files are skipped.
+
+关闭自动保存也会停止自动清理，已有截图会留在原处。启用后，后台启动和每次自动保存时会按文件修改时间清理超龄或超量的截图。请使用专用目录，手动保存时避开上面的自动命名格式。截图可能包含敏感内容，`dry-run` 只限制通知发送。
+
+Turning off automatic saving also stops cleanup and leaves existing files in place. Dry-run suppresses notification delivery. Saved images can still contain sensitive content.
 
 ## Building the Windows Executable
 
