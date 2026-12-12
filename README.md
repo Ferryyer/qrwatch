@@ -6,6 +6,28 @@ QRWatch is a local Windows QR detection watcher and Agent Skill. It captures des
 
 > **中文简介**：隐私安全的本地 Windows 桌面二维码巡检与提醒工具（基于 `mss` + `OpenCV` + `pystray`），默认启用 `dry-run` 安全模式，仅以 SHA-256 哈希记录去重状态（绝不落盘明文二维码内容），支持单次截屏检测、后台轮询、系统托盘控制、QQ 邮箱 / 标准 SMTP 邮件通知以及 PyInstaller 单目录打包。
 
+## First run · 首次运行
+
+From the repository root in a Python 3.11+ virtual environment, check the default mode without capturing the screen or sending a notification.
+
+```powershell
+python -m pip install -e .
+python -m qrwatch
+```
+
+With default settings, look for these lines in the output.
+
+```text
+provider=dry-run
+capture=disabled
+notifications_sent=0
+notifications_failed=0
+```
+
+请先在虚拟环境中安装。默认设置下，上述命令只检查启动状态，不截屏、不发通知。安装后可以在项目目录内外使用 `python -m qrwatch` 或 `qrwatch`。旧脚本若调用 `python qrwatch.py`，请改用模块命令。
+
+The installed `qrwatch` command also works from any folder. If a script used the former `python qrwatch.py` launcher, switch it to `python -m qrwatch`.
+
 ## Features
 
 - **Safe by default (`dry-run`)**: Logs redacted metadata without sending external notifications until live delivery is explicitly enabled.
