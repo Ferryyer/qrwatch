@@ -11,10 +11,11 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from qrwatch.config import checked_duration
 from qrwatch.events import QREvent, hash_payload
 
 if os.name == "nt":
@@ -116,10 +117,10 @@ class JsonDeduplicationStore:
     """Small JSON store keyed by QR payload hash."""
 
     def __init__(self, path: str | Path, *, window_seconds: float) -> None:
-        if window_seconds <= 0:
-            raise ValueError("deduplication window must be greater than zero seconds")
+        self.window = checked_duration(
+            window_seconds, name="deduplication window", unit="seconds"
+        )
         self.path = Path(path).resolve()
-        self.window = timedelta(seconds=window_seconds)
 
     def filter_events(self, events: tuple[QREvent, ...]) -> DeduplicationResult:
         """Return per-event notify/suppress decisions and persist updated state."""

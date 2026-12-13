@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Any
 
+from qrwatch.config import validate_wait
 from qrwatch.events import QREvent
 from qrwatch.notifiers.base import NotificationResult
 
@@ -36,6 +37,9 @@ class EmailNotifier:
         repr=False,
         compare=False,
     )
+
+    def __post_init__(self) -> None:
+        validate_wait(self.smtp_timeout_seconds, name="SMTP timeout")
 
     def notify(self, event: QREvent) -> NotificationResult:
         try:
