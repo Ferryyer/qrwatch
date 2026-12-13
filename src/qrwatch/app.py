@@ -43,7 +43,7 @@ class QRWatchApp:
     """Compose product layers for one capture/detection/notification cycle."""
 
     def __init__(self, config: AppConfig, *, state_store=None, notifier=None) -> None:
-        self.config = config.validated()
+        self.config = config
         self.notifier = notifier or create_notifier(config)
         self.state_store = state_store or JsonDeduplicationStore(
             config.state_path,

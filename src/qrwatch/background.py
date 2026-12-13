@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from qrwatch.app import QRWatchApp, RunSummary, notification_warning
-from qrwatch.config import validate_wait
 from qrwatch.logging import redact_error
 
 LOGGER = logging.getLogger("qrwatch.background")
@@ -56,7 +55,6 @@ class BackgroundController:
             if interval_seconds is None
             else interval_seconds
         )
-        validate_wait(self.interval_seconds, name="interval")
         self.folders = RuntimeFolders(
             log_dir=app.config.log_dir,
             screenshot_dir=app.config.screenshot_dir,
