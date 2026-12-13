@@ -29,6 +29,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run the QR Watch local watcher.",
     )
     parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Decode a synthetic QR code with temporary state. No screen capture or network.",
+    )
+    parser.add_argument(
         "--config",
         type=Path,
         help="Path to a local dotenv-style QR Watch config file.",
@@ -146,7 +151,24 @@ def main(
     default_tray: bool = False,
 ) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(arguments)
+    if args.demo:
+        # Handle this before packaged tray defaults and config loading. User
+        # settings cannot enable real providers or screenshot retention here.
+        if any(arg not in {"--demo", "--dry-run"} for arg in arguments):
+            parser.error("--demo runs by itself or with --dry-run")
+        from qrwatch.demo import run_demo
+
+        try:
+            report = run_demo()
+        except (DetectorBackendUnavailable, QRDetectionError, DeduplicationStateError) as exc:
+            parser.error(str(exc))
+        except OSError:
+            parser.error("Cannot use temporary demo storage")
+        print(report)
+        return 0
+
     if default_tray and not _has_explicit_mode(args):
         args.tray = True
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from qrwatch.capture import capture_screen, save_frame_png
+from qrwatch.capture import Frame, capture_screen, save_frame_png
 from qrwatch.config import AppConfig
 from qrwatch.detectors import detect_qr_codes
 from qrwatch.events import QREvent, shape_detection_events
@@ -72,6 +72,10 @@ class QRWatchApp:
         """Capture one screen frame, detect QR codes, and dispatch notifications."""
 
         frame = capture_screen(monitor_index=monitor_index)
+        return self.process_frame(frame, save_path=save_path)
+
+    def process_frame(self, frame: Frame, *, save_path: str | Path | None = None) -> RunSummary:
+        """Process a captured or synthetic frame using this app's provider and state."""
         detections = detect_qr_codes(frame.pixels, source=frame.source)
         events = shape_detection_events(detections, detected_at=frame.captured_at)
         deduplication = self.state_store.filter_events(events)

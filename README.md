@@ -8,23 +8,30 @@ QRWatch is a local Windows QR detection watcher and Agent Skill. It captures des
 
 ## First run · 首次运行
 
-From the repository root in a Python 3.11+ virtual environment, check the default mode without capturing the screen or sending a notification.
+Try QR detection and duplicate suppression without sharing your screen, reading your settings or sending mail. From the repository root in a Python 3.11+ virtual environment, run the following commands.
+
+在项目根目录用 Python 3.11+ 虚拟环境运行。示例在内存中生成二维码，用 OpenCV 识别三次，临时去重记录在结束时清理。不读取个人配置、不截屏、不发邮件。
 
 ```powershell
 python -m pip install -e .
-python -m qrwatch
+python -m qrwatch --demo
 ```
 
-With default settings, look for these lines in the output.
-
 ```text
-provider=dry-run
-capture=disabled
+QRWatch offline demo
+provider=dry-run capture=disabled state=temporary
+t=0s detected=1 eligible=1 suppressed=0
+t=1s detected=1 eligible=0 suppressed=1
+t=300s detected=1 eligible=1 suppressed=0
 notifications_sent=0
 notifications_failed=0
 ```
 
-请先在虚拟环境中安装。默认设置下，上述命令只检查启动状态，不截屏、不发通知。安装后可以在项目目录内外使用 `python -m qrwatch` 或 `qrwatch`。旧脚本若调用 `python qrwatch.py`，请改用模块命令。
+Time is simulated. The repeat at one second is suppressed. At 300 seconds a new scan becomes eligible again. The demo runs on its own or with `--dry-run`. Other options are rejected. Once dependencies are installed, the demo works offline without a desktop.
+
+这里使用模拟时间，无需等待五分钟。第二次识别被抑制，到达 300 秒边界时再次获得提醒资格。安装依赖后可以离线运行。示例可单独运行或搭配 `--dry-run`，其他参数会报错。
+
+Use `python -m qrwatch` without arguments to check the configured provider and startup settings without taking a screenshot.
 
 The installed `qrwatch` command also works from any folder. If a script used the former `python qrwatch.py` launcher, switch it to `python -m qrwatch`.
 
@@ -33,6 +40,7 @@ The installed `qrwatch` command also works from any folder. If a script used the
 - **Safe by default (`dry-run`)**: Logs redacted metadata without sending external notifications until live delivery is explicitly enabled.
 - **Privacy-conscious deduplication**: Stores SHA-256 payload hashes (never raw QR contents) in a local JSON state file so repeated scans are suppressed across restarts.
 - **Multiple operating modes**:
+  - Local demo with one synthetic QR code and disposable state
   - One-shot check without screen capture
   - One-shot screen capture and QR detection (`--capture-once`, `--save-capture`)
   - Continuous background watcher (`--run`)
