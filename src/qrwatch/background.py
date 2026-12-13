@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from qrwatch.app import QRWatchApp, RunSummary
+from qrwatch.app import QRWatchApp, RunSummary, notification_warning
 from qrwatch.logging import redact_error
 
 LOGGER = logging.getLogger("qrwatch.background")
@@ -24,6 +25,16 @@ class RuntimeFolders:
     screenshot_dir: Path
 
 
+@dataclass(frozen=True)
+class NotificationTotals:
+    """In-memory counts for this controller, including manual scans."""
+
+    eligible: int = 0
+    accepted: int = 0
+    incomplete: int = 0
+    suppressed: int = 0
+
+
 class BackgroundController:
     """Own the long-lived screenshot loop and user-facing lifecycle controls."""
 
@@ -33,6 +44,7 @@ class BackgroundController:
         *,
         monitor_index: int | None = None,
         interval_seconds: float | None = None,
+        on_change: Callable[[], None] | None = None,
     ) -> None:
         self.app = app
         self.monitor_index = (
@@ -52,6 +64,8 @@ class BackgroundController:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._status = STATUS_STOPPED
+        self._on_change = on_change
+        self._totals = NotificationTotals()
         self.last_summary: RunSummary | None = None
         self.last_error: str | None = None
 
@@ -59,6 +73,11 @@ class BackgroundController:
     def status(self) -> str:
         with self._lock:
             return self._status
+
+    @property
+    def notification_totals(self) -> NotificationTotals:
+        with self._lock:
+            return self._totals
 
     @property
     def is_alive(self) -> bool:
@@ -113,17 +132,41 @@ class BackgroundController:
     def capture_now(self) -> RunSummary | None:
         """Run one capture cycle immediately from a UI action."""
 
+        return self._capture("manual capture")
+
+    def _capture(self, label: str) -> RunSummary | None:
         try:
             summary = self.app.capture_once(monitor_index=self.monitor_index)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - keep the worker available after a failed cycle
             self.last_error = redact_error(exc, self._secret_values())
             self._set_status(STATUS_DEGRADED)
-            LOGGER.error("capture once failed error=%s", self.last_error)
+            LOGGER.error("%s failed error=%s", label, self.last_error)
             return None
 
-        self.last_summary = summary
-        self.last_error = None
-        log_run_summary(summary, prefix="manual capture completed")
+        with self._lock:
+            self.last_summary = summary
+            self.last_error = None
+            before = self._totals
+            totals = NotificationTotals(
+                eligible=before.eligible + summary.notification_events_count,
+                accepted=before.accepted + summary.notifications_sent,
+                incomplete=before.incomplete + summary.notifications_failed,
+                suppressed=before.suppressed + summary.suppressed_events_count,
+            )
+            self._totals = totals
+
+        if self.status == STATUS_DEGRADED:
+            self._set_status(STATUS_RUNNING if self.is_alive else STATUS_STOPPED)
+        log_run_summary(summary, prefix=f"{label} completed")
+        if summary.notifications_failed:
+            LOGGER.warning(
+                "%s notifications_failed=%s %s",
+                label,
+                summary.notifications_failed,
+                notification_warning(self.app.config.dedup_window_seconds),
+            )
+        if totals != before:
+            self._refresh()
         return summary
 
     def run_forever(self) -> int:
@@ -147,7 +190,7 @@ class BackgroundController:
         if hasattr(self.app, "prune_screenshots"):
             try:
                 self.app.prune_screenshots()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - cleanup must not stop the worker
                 self.last_error = redact_error(exc, self._secret_values())
                 self._set_status(STATUS_DEGRADED)
                 LOGGER.warning(
@@ -174,17 +217,7 @@ class BackgroundController:
             if self.status != STATUS_RUNNING:
                 self._set_status(STATUS_RUNNING)
 
-            try:
-                summary = self.app.capture_once(monitor_index=self.monitor_index)
-            except Exception as exc:
-                self.last_error = redact_error(exc, self._secret_values())
-                self._set_status(STATUS_DEGRADED)
-                LOGGER.error("background cycle failed error=%s", self.last_error)
-            else:
-                self.last_summary = summary
-                self.last_error = None
-                log_run_summary(summary, prefix="background cycle completed")
-
+            self._capture("background cycle")
             self._stop_event.wait(self.interval_seconds)
 
         self._set_status(STATUS_STOPPED)
@@ -192,7 +225,20 @@ class BackgroundController:
 
     def _set_status(self, status: str) -> None:
         with self._lock:
+            if status != STATUS_STOPPED and self._pause_event.is_set():
+                status = STATUS_PAUSED
+            if self._status == status:
+                return
             self._status = status
+        self._refresh()
+
+    def _refresh(self) -> None:
+        # Dynamic menu labels read status and totals. Do not call them under the lock.
+        if self._on_change is not None:
+            try:
+                self._on_change()
+            except Exception:  # noqa: BLE001 - a UI error must not stop monitoring
+                LOGGER.warning("tray status refresh failed")
 
     def _secret_values(self) -> tuple[str | None, ...]:
         config = self.app.config
