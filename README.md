@@ -125,6 +125,10 @@ python -m qrwatch --run
 python -m qrwatch --run --interval 15 --monitor 1 --log-level INFO
 ```
 
+A normal foreground shutdown exits with code 0. If the current cycle has not finished within the five-second shutdown wait, the foreground command reports an unconfirmed stop and exits with code 1. An in-flight notification may already have reached its provider. Check before retrying.
+
+前台模式收到停止请求时会等待当前任务结束。五秒内未能确认停止时返回 1。通知可能已被服务端接收，重试前请先核对。
+
 ### System Tray Mode
 
 Launch the desktop tray icon in the active Windows user session:
@@ -145,11 +149,15 @@ captures, survive pauses and reset on exit. They are kept in memory only.
 
 Tray controls
 
-- **Status** shows `stopped`, `running`, `paused`, or `degraded`
+- **Status** shows `stopped`, `running`, `paused`, `degraded` or `stopping`
 - **Start / Pause / Resume**: Control the background capture worker
 - **Capture once**: Trigger an immediate capture-and-detect cycle
 - **Open logs / Open screenshots / Open settings file**: Open local runtime directories or `config.env`
-- **Exit**: Stop the background worker cleanly and close the tray icon
+- **Exit** stops new captures and closes the tray after the current cycle finishes.
+
+During **stopping**, the tray waits for an active capture or notification to return. It does not start another cycle. A stalled backend can delay exit. Pausing still allows an explicit **Capture once**. Restarting a stopped controller retains its session counts.
+
+选择退出后，托盘显示 `stopping`，等待当前操作返回，不再接受新的巡检或手动捕获。若底层操作卡住，退出也会延迟。暂停期间仍可单次手动捕获。同一进程内重启后台任务会保留通知计数。
 
 ### Enabling Live Email Alerts (QQ Mail / SMTP)
 
