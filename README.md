@@ -90,6 +90,14 @@ python -m qrwatch --capture-once
 python -m qrwatch --capture-once --monitor 0 --save-capture capture.png
 ```
 
+### Shared deduplication state / 多实例去重
+
+Use the same local `QRWATCH_STATE_PATH` for scans that should share a suppression window. QRWatch locks an empty `.lock` file next to the JSON while reading and replacing it. Leave the lock file in place, including between restarts. Lock ownership ends when the file handle closes. A busy writer can delay another scan for up to five seconds. An invalid file stops the affected cycle and stays untouched. Inspect it locally or restore a known good copy with all writers stopped.
+
+Only hashes, times and observation counts are saved in the version 1 entries. A notification decision is recorded before delivery, so a send failure can still suppress a repeat during the window. The count records observations and does not confirm receipt.
+
+需要共用去重窗口的实例请使用同一份本地状态文件。相邻的空 `.lock` 文件用于协调写入，程序退出后仍会保留。检测到文件损坏或等待锁超时，本次处理会停止，原记录不会被清空。暂停所有写入后再检查文件或恢复备份。去重记录在发送前写入，发送失败时窗口内的重复提醒仍可能被抑制。
+
 ### Continuous Background Mode
 
 Run the periodic capture-and-notify loop in the foreground console until stopped with `Ctrl+C`:

@@ -1,5 +1,10 @@
-from qrwatch.cli import main
+from datetime import UTC, datetime
 from pathlib import Path
+
+import pytest
+
+from qrwatch.cli import main
+from qrwatch.state import DeduplicationStateError
 
 
 def test_cli_starts_in_dry_run_mode(capsys):
@@ -19,8 +24,6 @@ def test_cli_capture_once_prints_frame_metadata(monkeypatch, capsys):
             self.config = config
 
         def capture_once(self, *, monitor_index, save_path=None):
-            from datetime import datetime, timezone
-
             from qrwatch.app import RunSummary
 
             assert monitor_index == 0
@@ -34,7 +37,7 @@ def test_cli_capture_once_prints_frame_metadata(monkeypatch, capsys):
                 capture_width=1920,
                 capture_height=1080,
                 capture_source="monitor:0",
-                captured_at=datetime(2026, 5, 9, tzinfo=timezone.utc),
+                captured_at=datetime(2026, 5, 9, tzinfo=UTC),
                 qr_detection_enabled=True,
                 qr_detections_count=2,
             )
@@ -62,8 +65,6 @@ def test_cli_save_capture_prints_saved_path(monkeypatch, capsys):
             self.config = config
 
         def capture_once(self, *, monitor_index, save_path=None):
-            from datetime import datetime, timezone
-
             from qrwatch.app import RunSummary
 
             assert monitor_index == 1
@@ -77,7 +78,7 @@ def test_cli_save_capture_prints_saved_path(monkeypatch, capsys):
                 capture_width=800,
                 capture_height=600,
                 capture_source="monitor:1",
-                captured_at=datetime(2026, 5, 9, tzinfo=timezone.utc),
+                captured_at=datetime(2026, 5, 9, tzinfo=UTC),
                 capture_saved_path=output_path,
                 qr_detection_enabled=True,
                 qr_detections_count=0,
@@ -116,6 +117,20 @@ def test_cli_applies_deduplication_options(monkeypatch):
     monkeypatch.setattr("qrwatch.cli.QRWatchApp", FakeApp)
 
     assert main(["--dedup-window", "42", "--state-path", str(state_path)]) == 0
+
+
+def test_cli_reports_state_errors_without_a_traceback(monkeypatch, capsys):
+    def fail(_app, **kwargs):
+        raise DeduplicationStateError("deduplication state is busy")
+
+    monkeypatch.setattr("qrwatch.cli.QRWatchApp.capture_once", fail)
+    with pytest.raises(SystemExit) as error:
+        main(["--capture-once"])
+    assert error.value.code == 2
+    output = capsys.readouterr()
+    assert "deduplication state is busy" in output.err
+    assert "Traceback" not in output.err
+    assert not output.out
 
 
 def test_cli_applies_screenshot_retention_options(monkeypatch):
