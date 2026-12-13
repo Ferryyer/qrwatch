@@ -152,10 +152,17 @@ def test_explicit_missing_config_path_is_not_auto_created():
     assert not missing_path.exists()
 
 
-def test_env_overrides_config_file():
+def test_env_overrides_config_file(tmp_path):
+    settings = tmp_path / "settings"
+    settings.write_text(
+        "QRWATCH_INTERVAL_SECONDS=60\n"
+        "QRWATCH_NOTIFY_PROVIDER=email\n"
+        "QRWATCH_CREDENTIAL_SOURCES=local-file\n",
+        encoding="utf-8",
+    )
     config = load_config(
         env={"QRWATCH_INTERVAL_SECONDS": "10"},
-        config_path="tests/fixtures/qrwatch.env",
+        config_path=settings,
     )
 
     assert config.interval_seconds == 10.0

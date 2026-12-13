@@ -59,10 +59,10 @@ QRWATCH_SCREENSHOT_MAX_COUNT=200
 QRWATCH_SCREENSHOT_MAX_AGE_DAYS=1
 
 # Runtime files default to %LOCALAPPDATA%\\QRWatch.
-# Uncomment these only if you need custom locations.
-# QRWATCH_STATE_PATH=C:\\Users\\you\\AppData\\Local\\QRWatch\\dedup-state.json
-# QRWATCH_LOG_DIR=C:\\Users\\you\\AppData\\Local\\QRWatch\\logs
-# QRWATCH_SCREENSHOT_DIR=C:\\Users\\you\\AppData\\Local\\QRWatch\\screenshots
+# For custom locations, supply full paths in a writable directory.
+# QRWATCH_STATE_PATH=
+# QRWATCH_LOG_DIR=
+# QRWATCH_SCREENSHOT_DIR=
 
 # QQ Mail-compatible SMTP settings for live email sends.
 # Keep QRWATCH_DRY_RUN=true until credentials are supplied and verified.

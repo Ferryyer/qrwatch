@@ -297,3 +297,90 @@ def test_malformed_state_never_rewrites_or_exposes_input(tmp_path):
             store.filter_events((_event("different"),))
         assert "raw-marker" not in str(error.value)
         assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("winerror", [5, 32])
+def test_temporary_windows_denial_retries_only_the_same_replace(
+    tmp_path, monkeypatch, winerror
+):
+    path = tmp_path / "state.json"
+    store = JsonDeduplicationStore(path, window_seconds=60)
+    event = _event("sample")
+    store.filter_events((event,))
+    sources = []
+    original = os.replace
+
+    def busy(source, target):
+        sources.append(source)
+        if len(sources) <= 2:
+            error = PermissionError("temporarily busy")
+            error.winerror = winerror
+            raise error
+        return original(source, target)
+
+    monkeypatch.setattr(os, "replace", busy)
+    assert store.filter_events((event,)).suppressed_events
+    assert len(sources) == 3 and len(set(sources)) == 1
+    assert (
+        json.loads(path.read_text(encoding="utf-8"))["entries"][event.payload_hash][
+            "seen_count"
+        ]
+        == 2
+    )
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize(
+    ("winerror", "attempts"), [(5, 6), (32, 6), (None, 1), (87, 1)]
+)
+def test_persistent_denial_leaves_the_previous_decision_intact(
+    tmp_path, monkeypatch, winerror, attempts
+):
+    path = tmp_path / "state.json"
+    store = JsonDeduplicationStore(path, window_seconds=60)
+    store.filter_events((_event("first"),))
+    original = path.read_bytes()
+    calls = []
+    waits = []
+
+    def denied(source, target):
+        calls.append(source)
+        error = PermissionError("access denied")
+        error.winerror = winerror
+        raise error
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", denied)
+        patch.setattr(time, "sleep", waits.append)
+        with pytest.raises(DeduplicationStateError, match="failed to save"):
+            store.filter_events((_event("second"),))
+    assert len(calls) == attempts
+    assert len(waits) == attempts - 1
+    assert sum(waits) <= 0.32
+    assert path.read_bytes() == original
+    assert not list(tmp_path.glob("*.tmp"))
+    assert store.filter_events((_event("second"),)).notification_events
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows file sharing semantics")
+def test_windows_reader_closing_after_replace_denial(tmp_path, monkeypatch):
+    path = tmp_path / "state.json"
+    store = JsonDeduplicationStore(path, window_seconds=60)
+    event = _event("sample")
+    store.filter_events((event,))
+    original = os.replace
+
+    with path.open("rb") as reader:
+
+        def replace_then_release_reader(source, target):
+            try:
+                return original(source, target)
+            finally:
+                reader.close()
+
+        monkeypatch.setattr(os, "replace", replace_then_release_reader)
+        assert store.filter_events((event,)).suppressed_events
+
+    entry = json.loads(path.read_text(encoding="utf-8"))["entries"][event.payload_hash]
+    assert entry["seen_count"] == 2
+    assert not list(tmp_path.glob("*.tmp"))

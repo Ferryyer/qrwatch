@@ -1,18 +1,19 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "qrwatch"
-version = "0.1.0"
-description = "Local Windows QR detection watcher."
+version = "0.2.0"
+description = "Windows QR watcher with a screen-free OpenCV demo, local deduplication and dry-run notifications."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["qr-code", "opencv", "windows", "notifications", "deduplication"]
 requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -26,6 +27,11 @@ dependencies = [
     "pystray>=0.19",
     "python-dotenv>=1.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/Ferryyer/qrwatch"
+Issues = "https://github.com/Ferryyer/qrwatch/issues"
+Releases = "https://github.com/Ferryyer/qrwatch/releases"
 
 [project.optional-dependencies]
 dev = [

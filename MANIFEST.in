@@ -1,0 +1,3 @@
+include tests/fixtures/images/qr-positive.png
+include tests/fixtures/images/qr-negative.png
+global-exclude *.env .env*

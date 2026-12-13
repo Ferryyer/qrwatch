@@ -98,6 +98,20 @@ def _state_lock(path: Path) -> Iterator[None]:
         yield
 
 
+def _replace_state(temporary: Path, destination: Path) -> None:
+    # A Windows reader can briefly prevent replacement even though the writer
+    # lock is held. Keep that lock and the original, already-flushed bytes.
+    for delay in (0.01, 0.02, 0.04, 0.08, 0.16):
+        try:
+            temporary.replace(destination)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32):
+                raise
+            time.sleep(delay)
+    temporary.replace(destination)
+
+
 class JsonDeduplicationStore:
     """Small JSON store keyed by QR payload hash."""
 
@@ -226,7 +240,7 @@ class JsonDeduplicationStore:
                 json.dump(state, handle, indent=2, sort_keys=True)
                 handle.flush()
                 os.fsync(handle.fileno())
-            temporary.replace(self.path)
+            _replace_state(temporary, self.path)
             temporary = None
         except OSError as exc:
             raise DeduplicationStateError("failed to save deduplication state") from exc

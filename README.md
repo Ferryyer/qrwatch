@@ -8,23 +8,30 @@ QRWatch is a local Windows QR detection watcher and Agent Skill. It captures des
 
 ## First run · 首次运行
 
-From the repository root in a Python 3.11+ virtual environment, check the default mode without capturing the screen or sending a notification.
+Try QR detection and duplicate suppression without sharing your screen, reading your settings or sending mail. From the repository root in a Python 3.11+ virtual environment, run the following commands.
+
+在项目根目录用 Python 3.11+ 虚拟环境运行。示例在内存中生成二维码，用 OpenCV 识别三次，临时去重记录在结束时清理。不读取个人配置、不截屏、不发邮件。
 
 ```powershell
 python -m pip install -e .
-python -m qrwatch
+python -m qrwatch --demo
 ```
 
-With default settings, look for these lines in the output.
-
 ```text
-provider=dry-run
-capture=disabled
+QRWatch offline demo
+provider=dry-run capture=disabled state=temporary
+t=0s detected=1 eligible=1 suppressed=0
+t=1s detected=1 eligible=0 suppressed=1
+t=300s detected=1 eligible=1 suppressed=0
 notifications_sent=0
 notifications_failed=0
 ```
 
-请先在虚拟环境中安装。默认设置下，上述命令只检查启动状态，不截屏、不发通知。安装后可以在项目目录内外使用 `python -m qrwatch` 或 `qrwatch`。旧脚本若调用 `python qrwatch.py`，请改用模块命令。
+Time is simulated. The repeat at one second is suppressed. At 300 seconds a new scan becomes eligible again. The demo runs on its own or with `--dry-run`. Other options are rejected. Once dependencies are installed, the demo works offline without a desktop.
+
+这里使用模拟时间，无需等待五分钟。第二次识别被抑制，到达 300 秒边界时再次获得提醒资格。安装依赖后可以离线运行。示例可单独运行或搭配 `--dry-run`，其他参数会报错。
+
+Use `python -m qrwatch` without arguments to check the configured provider and startup settings without taking a screenshot.
 
 The installed `qrwatch` command also works from any folder. If a script used the former `python qrwatch.py` launcher, switch it to `python -m qrwatch`.
 
@@ -33,6 +40,7 @@ The installed `qrwatch` command also works from any folder. If a script used the
 - **Safe by default (`dry-run`)**: Logs redacted metadata without sending external notifications until live delivery is explicitly enabled.
 - **Privacy-conscious deduplication**: Stores SHA-256 payload hashes (never raw QR contents) in a local JSON state file so repeated scans are suppressed across restarts.
 - **Multiple operating modes**:
+  - Local demo with one synthetic QR code and disposable state
   - One-shot check without screen capture
   - One-shot screen capture and QR detection (`--capture-once`, `--save-capture`)
   - Continuous background watcher (`--run`)
@@ -92,11 +100,11 @@ python -m qrwatch --capture-once --monitor 0 --save-capture capture.png
 
 ### Shared deduplication state / 多实例去重
 
-Use the same local `QRWATCH_STATE_PATH` for scans that should share a suppression window. QRWatch locks an empty `.lock` file next to the JSON while reading and replacing it. Leave the lock file in place, including between restarts. Lock ownership ends when the file handle closes. A busy writer can delay another scan for up to five seconds. An invalid file stops the affected cycle and stays untouched. Inspect it locally or restore a known good copy with all writers stopped.
+Use the same local `QRWATCH_STATE_PATH` for scans that should share a suppression window. QRWatch locks an empty `.lock` file next to the JSON while reading and replacing it. Leave the lock file in place, including between restarts. Lock ownership ends when the file handle closes. A busy writer can delay another scan for up to five seconds. On Windows, if access to the final replacement is denied, the writer can retry that operation up to five times with 310 ms of scheduled waits in total. This never starts a new notification attempt. An invalid file stops the affected cycle and stays untouched. Inspect it locally or restore a known good copy with all writers stopped.
 
 Only hashes, times and observation counts are saved in the version 1 entries. A notification decision is recorded before delivery, so a send failure can still suppress a repeat during the window. The count records observations and does not confirm receipt.
 
-需要共用去重窗口的实例请使用同一份本地状态文件。相邻的空 `.lock` 文件用于协调写入，程序退出后仍会保留。检测到文件损坏或等待锁超时，本次处理会停止，原记录不会被清空。暂停所有写入后再检查文件或恢复备份。去重记录在发送前写入，发送失败时窗口内的重复提醒仍可能被抑制。
+需要共用去重窗口的实例请使用同一份本地状态文件。相邻的空 `.lock` 文件用于协调写入，程序退出后仍会保留。Windows 替换文件遇到访问或共享冲突时，只重试替换操作，最多额外五次，计划等待合计 310 毫秒。检测到文件损坏或等待锁超时，本次处理会停止，原记录不会被清空。暂停所有写入后再检查文件或恢复备份。去重记录在发送前写入，发送失败时窗口内的重复提醒仍可能被抑制。
 
 ### When a notification fails / 通知失败
 

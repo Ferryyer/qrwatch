@@ -19,7 +19,7 @@ Operate, configure, verify, and package `QRWatch` (`python -m qrwatch`), a local
 
 | Active task or condition | Action & on-demand reference |
 | --- | --- |
-| Run dry-run smoke check, single-frame capture (`--capture-once`), continuous loop (`--run`), or tray (`--tray`) | Follow **Core Commands** below (`QRWATCH_DRY_RUN=true` is the safe default). |
+| Run an offline demo (`--demo`), dry-run smoke check, single-frame capture (`--capture-once`), continuous loop (`--run`), or tray (`--tray`) | Follow **Core Commands** below (`QRWATCH_DRY_RUN=true` is the safe default). |
 | Run automated offline unit tests (`pytest`) | Run `python -m pytest` (uses synthetic fixtures, never captures real screens or sends mail). |
 | Configure live QQ Mail / SMTP alerts (`.env` / `QRWATCH_*`), deduplication window, or screenshot pruning | Read [operations-and-packaging.md](references/operations-and-packaging.md#dotenv-and-smtp-configuration). |
 | Build standalone `QRWatch.exe` with PyInstaller or troubleshoot Windows tray/capture issues | Read [operations-and-packaging.md](references/operations-and-packaging.md#pyinstaller-windows-packaging-and-troubleshooting). |
@@ -31,7 +31,10 @@ Operate, configure, verify, and package `QRWatch` (`python -m qrwatch`), a local
 pip install -e ".[dev]"
 python -m pytest
 
-# Safe dry-run check (no screen capture, no network send)
+# Try detection and deduplication first. Isolated from config, capture and mail.
+python -m qrwatch --demo
+
+# Check configured startup (no screen capture or network send)
 python -m qrwatch
 
 # Single-frame capture on primary monitor (1) or all monitors (0)
@@ -47,6 +50,7 @@ python -m qrwatch --tray --config .env
 
 | Observed state / output | Meaning & next action |
 | --- | --- |
+| Exit `0` with `QRWatch offline demo` | A generated QR was decoded at three simulated times, with the middle observation suppressed. No desktop, mail or persistent user state is involved. |
 | Exit `0` with `QR Watch started in dry-run mode` | Safe default active (`QRWATCH_DRY_RUN=true` or `--dry-run`); external sends suppressed while `qr_detections` and `suppressed_events` still increment. |
 | Exit `0` with `suppressed_events > 0` | A matching code was seen within the configured window. A new detection becomes eligible when that window expires. Use a positive `--dedup-window` value. |
 | Exit `1` with `notifications_failed > 0` | A one-shot capture had an incomplete notification. Some recipients may have received mail. Check the provider locally before retrying. Restarting does not reset the saved window. |
