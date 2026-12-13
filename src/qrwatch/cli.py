@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from qrwatch.app import QRWatchApp
+from qrwatch.app import QRWatchApp, notification_warning
 from qrwatch.capture import CaptureBackendUnavailable, CaptureError
 from qrwatch.config import (
     ConfigError,
@@ -272,6 +273,9 @@ def main(
         print("capture=disabled")
     print(f"notifications_sent={summary.notifications_sent}")
     print(f"notifications_failed={summary.notifications_failed}")
+    if summary.notifications_failed:
+        print(notification_warning(config.dedup_window_seconds), file=sys.stderr)
+        return 1
     return 0
 
 

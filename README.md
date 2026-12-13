@@ -98,6 +98,16 @@ Only hashes, times and observation counts are saved in the version 1 entries. A 
 
 需要共用去重窗口的实例请使用同一份本地状态文件。相邻的空 `.lock` 文件用于协调写入，程序退出后仍会保留。检测到文件损坏或等待锁超时，本次处理会停止，原记录不会被清空。暂停所有写入后再检查文件或恢复备份。去重记录在发送前写入，发送失败时窗口内的重复提醒仍可能被抑制。
 
+### When a notification fails / 通知失败
+
+A one-shot capture now exits with **1** if any notification is incomplete. It still prints the counts on stdout and a warning on stderr. Check scripts that previously assumed exit 0. An ordinary dry run or a scan with only suppressed matches still exits with 0.
+
+- `notifications_sent` counts messages accepted for every recipient by the SMTP server. Acceptance does not guarantee inbox delivery.
+- `notifications_failed` includes partial refusals and missing confirmations. Other codes in the same frame are still attempted. Some recipients may already have received mail.
+- QRWatch never replays the failed message. A fresh detection at or after the configured window can trigger another attempt. Check the provider before manually retrying. Restarting with the same state file keeps the original window.
+
+单次捕获只要有通知未获完整确认，退出码就从 0 改为 **1**。标准输出保留计数，标准错误给出提示。请检查依赖原退出码的脚本，尤其是自动重试逻辑。SMTP 接受不保证到达收件箱。部分拒收或超时后，部分收件人仍可能收到邮件。程序会继续处理同一帧的其他码。窗口到期后重新检测到相同内容才有机会再次提醒，重启不会清除同一状态文件的记录。
+
 ### Continuous Background Mode
 
 Run the periodic capture-and-notify loop in the foreground console until stopped with `Ctrl+C`:
