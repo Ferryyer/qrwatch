@@ -202,6 +202,12 @@ Configuration is loaded from an optional dotenv-style file (`--config` or `QRWAT
 | `QRWATCH_NOTIFY_FROM` | `QRWATCH_SMTP_USERNAME` | Optional `From` header override. |
 | `QRWATCH_NOTIFY_TO` | *(unset)* | Recipient email address for alerts. |
 
+### Timing limits · 时间设置
+
+Use positive, finite durations. Fractional values such as `0.25` seconds and `0.5` days are valid. The capture interval and SMTP timeout accept one microsecond through the platform's [threading timeout limit](https://docs.python.org/3/library/threading.html#threading.TIMEOUT_MAX). Actual scheduling precision depends on the OS. The repeat window and retention age must fit a positive Python `timedelta` after rounding. The CLI rejects invalid settings with exit code 2 before monitoring or cleanup starts.
+
+间隔和邮件超时按秒填写，截图保留期按天填写。使用有限正数。重复提醒窗口与保留期按微秒舍入后必须仍大于零。截图恰好达到保留时长时不会因超龄被清理，数量上限仍独立生效。配置无效时命令行返回 2，不启动巡检和清理。
+
 ### Screenshot cleanup · 截图清理
 
 Use a dedicated screenshot folder. With automatic saving enabled, QRWatch checks this folder at background startup and after each automatic save. Only regular files matching its monitor naming pattern, such as `qrwatch-20260510T120000000000-monitor-1.png`, count toward the limits. Cleanup uses modification time. Keep this name format reserved for automatic captures. Other PNGs, symbolic links and nested files are skipped.
