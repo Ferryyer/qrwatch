@@ -125,10 +125,6 @@ python -m qrwatch --run
 python -m qrwatch --run --interval 15 --monitor 1 --log-level INFO
 ```
 
-A normal foreground shutdown exits with code 0. If the current cycle has not finished within the five-second shutdown wait, the foreground command reports an unconfirmed stop and exits with code 1. An in-flight notification may already have reached its provider. Check before retrying.
-
-前台模式收到停止请求时会等待当前任务结束。五秒内未能确认停止时返回 1。通知可能已被服务端接收，重试前请先核对。
-
 ### System Tray Mode
 
 Launch the desktop tray icon in the active Windows user session:
@@ -149,15 +145,11 @@ captures, survive pauses and reset on exit. They are kept in memory only.
 
 Tray controls
 
-- **Status** shows `stopped`, `running`, `paused`, `degraded` or `stopping`
+- **Status** shows `stopped`, `running`, `paused`, or `degraded`
 - **Start / Pause / Resume**: Control the background capture worker
 - **Capture once**: Trigger an immediate capture-and-detect cycle
 - **Open logs / Open screenshots / Open settings file**: Open local runtime directories or `config.env`
-- **Exit** stops new captures and closes the tray after the current cycle finishes.
-
-During **stopping**, the tray waits for an active capture or notification to return. It does not start another cycle. A stalled backend can delay exit. Pausing still allows an explicit **Capture once**. Restarting a stopped controller retains its session counts.
-
-选择退出后，托盘显示 `stopping`，等待当前操作返回，不再接受新的巡检或手动捕获。若底层操作卡住，退出也会延迟。暂停期间仍可单次手动捕获。同一进程内重启后台任务会保留通知计数。
+- **Exit**: Stop the background worker cleanly and close the tray icon
 
 ### Enabling Live Email Alerts (QQ Mail / SMTP)
 
@@ -209,12 +201,6 @@ Configuration is loaded from an optional dotenv-style file (`--config` or `QRWAT
 | `QRWATCH_SMTP_PASSWORD` | *(unset)* | SMTP password or authorization code. |
 | `QRWATCH_NOTIFY_FROM` | `QRWATCH_SMTP_USERNAME` | Optional `From` header override. |
 | `QRWATCH_NOTIFY_TO` | *(unset)* | Recipient email address for alerts. |
-
-### Timing limits · 时间设置
-
-Use positive, finite durations. Fractional values such as `0.25` seconds and `0.5` days are valid. The capture interval and SMTP timeout accept one microsecond through the platform's [threading timeout limit](https://docs.python.org/3/library/threading.html#threading.TIMEOUT_MAX). Actual scheduling precision depends on the OS. The repeat window and retention age must fit a positive Python `timedelta` after rounding. The CLI rejects invalid settings with exit code 2 before monitoring or cleanup starts.
-
-间隔和邮件超时按秒填写，截图保留期按天填写。使用有限正数。重复提醒窗口与保留期按微秒舍入后必须仍大于零。截图恰好达到保留时长时不会因超龄被清理，数量上限仍独立生效。配置无效时命令行返回 2，不启动巡检和清理。
 
 ### Screenshot cleanup · 截图清理
 

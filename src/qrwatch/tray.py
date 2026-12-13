@@ -9,12 +9,7 @@ import threading
 from pathlib import Path
 
 from qrwatch.app import QRWatchApp
-from qrwatch.background import (
-    STATUS_PAUSED,
-    STATUS_RUNNING,
-    STATUS_STOPPING,
-    BackgroundController,
-)
+from qrwatch.background import STATUS_PAUSED, STATUS_RUNNING, BackgroundController
 from qrwatch.config import AppConfig, default_config_path, write_starter_config
 from qrwatch.logging import configure_logging
 
@@ -36,7 +31,7 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
 
     def refresh_menu():
         with refresh_lock:
-            if not closing.is_set() or controller.status == STATUS_STOPPING:
+            if not closing.is_set():
                 icon.update_menu()
 
     controller = BackgroundController(
@@ -55,20 +50,16 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
         )
 
     def start(icon, item):
-        if not closing.is_set():
-            controller.start()
+        controller.start()
 
     def pause(icon, item):
-        if not closing.is_set():
-            controller.pause()
+        controller.pause()
 
     def resume(icon, item):
-        if not closing.is_set():
-            controller.resume()
+        controller.resume()
 
     def capture_once(icon, item):
-        if not closing.is_set():
-            controller.capture_now()
+        controller.capture_now()
 
     def open_logs(icon, item):
         open_directory(controller.folders.log_dir)
@@ -81,23 +72,14 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
         write_starter_config(settings_path)
         open_file(settings_path)
 
-    def finish_exit():
-        # Keep the UI responsive while an already started cycle finishes.
-        controller.stop(timeout=None)
-        icon.stop()
+    def stop_monitoring():
+        if not closing.is_set():
+            closing.set()
+            controller.stop()
 
     def exit_app(icon, item):
-        if closing.is_set():
-            return
-        closing.set()
-        if controller.stop(timeout=0.2):
-            icon.stop()
-        else:
-            threading.Thread(
-                target=finish_exit,
-                name="qrwatch-exit",
-                daemon=True,
-            ).start()
+        stop_monitoring()
+        icon.stop()
 
     menu = pystray.Menu(
         pystray.MenuItem(
@@ -109,33 +91,25 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
         pystray.MenuItem(
             "Start",
             start,
-            enabled=lambda item: (
-                not closing.is_set() and controller.status != STATUS_RUNNING
-            ),
+            enabled=lambda item: controller.status != STATUS_RUNNING,
         ),
         pystray.MenuItem(
             "Pause",
             pause,
-            enabled=lambda item: (
-                not closing.is_set() and controller.status == STATUS_RUNNING
-            ),
+            enabled=lambda item: controller.status == STATUS_RUNNING,
         ),
         pystray.MenuItem(
             "Resume",
             resume,
-            enabled=lambda item: (
-                not closing.is_set() and controller.status == STATUS_PAUSED
-            ),
+            enabled=lambda item: controller.status == STATUS_PAUSED,
         ),
-        pystray.MenuItem(
-            "Capture once", capture_once, enabled=lambda item: not closing.is_set()
-        ),
+        pystray.MenuItem("Capture once", capture_once),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Open logs", open_logs),
         pystray.MenuItem("Open screenshots", open_screenshots),
         pystray.MenuItem("Open settings file", open_settings),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Exit", exit_app, enabled=lambda item: not closing.is_set()),
+        pystray.MenuItem("Exit", exit_app),
     )
     icon = pystray.Icon(
         "qrwatch",
@@ -146,9 +120,8 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
     try:
         icon.run()
     finally:
-        closing.set()
-        stopped = controller.stop()
-    return 0 if stopped else 1
+        stop_monitoring()
+    return 0
 
 
 def open_directory(path: str | Path) -> None:

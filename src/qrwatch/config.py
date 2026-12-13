@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import math
 import os
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
 from pathlib import Path
-from threading import TIMEOUT_MAX
+from typing import Mapping
 
 from dotenv import dotenv_values
+
 
 DEFAULT_INTERVAL_SECONDS = 30.0
 DEFAULT_NOTIFIER_PROVIDER = "dry-run"
@@ -82,42 +80,6 @@ class ConfigError(ValueError):
     """Raised when QR Watch configuration is invalid."""
 
 
-def _positive_duration(value: float, name: str, unit: str) -> None:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or (isinstance(value, float) and not math.isfinite(value))
-        or value <= 0
-    ):
-        raise ConfigError(f"{name} must be a positive finite number of {unit}")
-
-
-def validate_wait(seconds: float, *, name: str) -> None:
-    """Reject invalid waits before a worker starts or a connection is attempted."""
-    _positive_duration(seconds, name, "seconds")
-    if seconds < timedelta.resolution.total_seconds() or seconds > TIMEOUT_MAX:
-        raise ConfigError(
-            f"{name} must be between 0.000001 and {TIMEOUT_MAX} seconds"
-        )
-
-
-def checked_duration(value: float, *, name: str, unit: str) -> timedelta:
-    """Preserve timedelta rounding but never turn a positive setting into zero."""
-    _positive_duration(value, name, unit)
-    try:
-        duration = timedelta(**{unit: value})
-    except OverflowError as exc:
-        raise ConfigError(f"{name} is too large to represent in {unit}") from exc
-    if not duration:
-        raise ConfigError(f"{name} in {unit} rounds to zero microseconds")
-    return duration
-
-
-def validate_screenshot_count(count: int) -> None:
-    if type(count) is not int or count <= 0:
-        raise ConfigError("screenshot max count must be a positive integer")
-
-
 @dataclass(frozen=True)
 class AppConfig:
     interval_seconds: float = DEFAULT_INTERVAL_SECONDS
@@ -145,8 +107,9 @@ class AppConfig:
     notify_from: str | None = None
     notify_to: str | None = None
 
-    def validated(self) -> AppConfig:
-        validate_wait(self.interval_seconds, name="interval")
+    def validated(self) -> "AppConfig":
+        if self.interval_seconds <= 0:
+            raise ConfigError("interval must be greater than zero seconds")
         provider = self.notifier_provider.strip().lower()
         if not provider:
             raise ConfigError("notifier provider must not be empty")
@@ -154,18 +117,22 @@ class AppConfig:
             raise ConfigError("at least one credential source is required")
         if any(not source.strip() for source in self.credential_sources):
             raise ConfigError("credential sources must not contain empty values")
-        checked_duration(self.dedup_window_seconds, name="deduplication window", unit="seconds")
+        if self.dedup_window_seconds <= 0:
+            raise ConfigError("deduplication window must be greater than zero seconds")
         if self.monitor_index < 0:
             raise ConfigError("monitor index must be zero or greater")
         if self.log_level.strip().upper() not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
             raise ConfigError("log level must be DEBUG, INFO, WARNING, or ERROR")
-        validate_screenshot_count(self.screenshot_max_count)
-        checked_duration(self.screenshot_max_age_days, name="screenshot max age", unit="days")
+        if self.screenshot_max_count <= 0:
+            raise ConfigError("screenshot max count must be greater than zero")
+        if self.screenshot_max_age_days <= 0:
+            raise ConfigError("screenshot max age must be greater than zero days")
         if self.smtp_port <= 0:
             raise ConfigError("SMTP port must be greater than zero")
         if not self.smtp_host.strip():
             raise ConfigError("SMTP host must not be empty")
-        validate_wait(self.smtp_timeout_seconds, name="SMTP timeout")
+        if self.smtp_timeout_seconds <= 0:
+            raise ConfigError("SMTP timeout must be greater than zero seconds")
         if not self.dry_run:
             if provider == "dry-run":
                 raise ConfigError("real notifier provider is required when dry-run is disabled")
@@ -282,7 +249,6 @@ def load_config(
                 str(DEFAULT_SCREENSHOT_MAX_AGE_DAYS),
             ),
             name="screenshot max age",
-            unit="days",
         ),
         log_level=values.get(ENV_LOG_LEVEL, DEFAULT_LOG_LEVEL).strip().upper(),
         monitor_index=parse_non_negative_int(
@@ -307,8 +273,12 @@ def load_config(
 
 
 def parse_interval(value: str) -> float:
-    interval = parse_positive_float(value, name="interval")
-    validate_wait(interval, name="interval")
+    try:
+        interval = float(value)
+    except ValueError as exc:
+        raise ConfigError("interval must be a number of seconds") from exc
+    if interval <= 0:
+        raise ConfigError("interval must be greater than zero seconds")
     return interval
 
 
@@ -329,8 +299,12 @@ def parse_credential_sources(value: str) -> tuple[str, ...]:
 
 
 def parse_dedup_window(value: str) -> float:
-    window = parse_positive_float(value, name="deduplication window")
-    checked_duration(window, name="deduplication window", unit="seconds")
+    try:
+        window = float(value)
+    except ValueError as exc:
+        raise ConfigError("deduplication window must be a number of seconds") from exc
+    if window <= 0:
+        raise ConfigError("deduplication window must be greater than zero seconds")
     return window
 
 
@@ -354,12 +328,13 @@ def parse_non_negative_int(value: str, *, name: str) -> int:
     return parsed
 
 
-def parse_positive_float(value: str, *, name: str, unit: str = "seconds") -> float:
+def parse_positive_float(value: str, *, name: str) -> float:
     try:
         parsed = float(value)
     except ValueError as exc:
-        raise ConfigError(f"{name} must be a number of {unit}") from exc
-    _positive_duration(parsed, name, unit)
+        raise ConfigError(f"{name} must be a number of seconds") from exc
+    if parsed <= 0:
+        raise ConfigError(f"{name} must be greater than zero seconds")
     return parsed
 
 

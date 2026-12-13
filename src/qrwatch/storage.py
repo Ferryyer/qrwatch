@@ -5,12 +5,9 @@ from __future__ import annotations
 import re
 import stat
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from qrwatch.config import checked_duration, validate_screenshot_count
-
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 TIMESTAMP_FORMAT = "%Y%m%dT%H%M%S%f"
 RETAINED_NAME = re.compile(r"qrwatch-([0-9]{8}T[0-9]{12})-monitor-(?:0|[1-9][0-9]*)\.png")
 
@@ -61,18 +58,21 @@ def prune_screenshots(
 ) -> ScreenshotRetentionSummary:
     """Apply age and count limits only to automatically named monitor PNGs."""
 
-    validate_screenshot_count(max_count)
-    age = checked_duration(max_age_days, name="screenshot max age", unit="days")
+    if max_count <= 0:
+        raise ValueError("screenshot max count must be greater than zero")
+    if max_age_days <= 0:
+        raise ValueError("screenshot max age must be greater than zero days")
 
     directory = Path(screenshot_dir)
     if not directory.exists():
         return ScreenshotRetentionSummary(deleted_count=0, retained_count=0)
 
     deleted = 0
-    # Compare integer timestamps so a file exactly on the boundary survives.
-    # Subtract the age outside datetime, since it can extend before year one.
-    elapsed = (now or datetime.now(UTC)).astimezone(UTC) - EPOCH
-    cutoff_ns = (elapsed // timedelta.resolution - age // timedelta.resolution) * 1_000
+    current_time = now or datetime.now().astimezone()
+    if current_time.tzinfo is not None:
+        current_time = current_time.astimezone()
+    cutoff = current_time - timedelta(days=max_age_days)
+    cutoff_timestamp = cutoff.timestamp()
     retained: list[tuple[int, Path]] = []
 
     for path in directory.glob("qrwatch-*.png"):
@@ -81,7 +81,7 @@ def prune_screenshots(
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode):
             continue
-        if info.st_mtime_ns < cutoff_ns:
+        if info.st_mtime < cutoff_timestamp:
             path.unlink()
             deleted += 1
         else:

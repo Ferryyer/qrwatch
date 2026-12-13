@@ -15,7 +15,6 @@ from qrwatch.config import (
     load_config,
     parse_credential_sources,
     parse_dedup_window,
-    parse_interval,
     parse_non_negative_int,
     parse_positive_float,
     parse_positive_int,
@@ -41,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--interval",
+        type=float,
         help="Screenshot interval in seconds.",
     )
     parser.add_argument(
@@ -179,7 +179,7 @@ def main(
             create_default_config=create_default_config,
         )
         if args.interval is not None:
-            config = replace(config, interval_seconds=parse_interval(args.interval)).validated()
+            config = replace(config, interval_seconds=args.interval).validated()
         if args.provider is not None:
             config = replace(config, notifier_provider=args.provider).validated()
         if args.credential_sources is not None:
@@ -217,7 +217,6 @@ def main(
                 screenshot_max_age_days=parse_positive_float(
                     args.screenshot_max_age_days,
                     name="screenshot max age",
-                    unit="days",
                 ),
             ).validated()
         if args.log_level is not None:
