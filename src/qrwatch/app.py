@@ -9,7 +9,7 @@ from pathlib import Path
 from qrwatch.capture import capture_screen, save_frame_png
 from qrwatch.config import AppConfig
 from qrwatch.detectors import detect_qr_codes
-from qrwatch.events import shape_detection_events
+from qrwatch.events import QREvent, shape_detection_events
 from qrwatch.notifiers import create_notifier
 from qrwatch.notifiers.base import NotificationResult
 from qrwatch.state import JsonDeduplicationStore
@@ -18,7 +18,7 @@ from qrwatch.storage import prune_screenshots, retained_screenshot_path
 
 @dataclass(frozen=True)
 class RunSummary:
-    """Summary of a skeleton run that performs no capture or external sends."""
+    """Counts for one cycle. Accepted notifications are not delivery receipts."""
 
     dry_run: bool
     interval_seconds: float
@@ -59,8 +59,8 @@ class QRWatchApp:
             interval_seconds=self.config.interval_seconds,
             notifier_provider=self.config.notifier_provider,
             credential_sources=self.config.credential_sources,
-            notifications_sent=1 if result.sent else 0,
-            notifications_failed=1 if result.error else 0,
+            notifications_sent=count_sent((result,)),
+            notifications_failed=count_failed((result,)),
         )
 
     def capture_once(
@@ -76,7 +76,7 @@ class QRWatchApp:
         events = shape_detection_events(detections, detected_at=frame.captured_at)
         deduplication = self.state_store.filter_events(events)
         notification_results = tuple(
-            self.notifier.notify(event)
+            self._notify(event)
             for event in deduplication.notification_events
         )
         saved_path = self._save_capture_if_configured(frame, save_path=save_path)
@@ -98,6 +98,22 @@ class QRWatchApp:
             suppressed_events_count=len(deduplication.suppressed_events),
             notifications_sent=count_sent(notification_results),
             notifications_failed=count_failed(notification_results),
+        )
+
+    def _notify(self, event: QREvent) -> NotificationResult:
+        # The entire frame has already been recorded for deduplication. Isolate
+        # provider errors so one code cannot prevent attempts for the others.
+        try:
+            result = self.notifier.notify(event)
+        except Exception:  # noqa: BLE001 - provider exceptions can contain QR data
+            result = None
+        if isinstance(result, NotificationResult):
+            return result
+        return NotificationResult(
+            provider_name=self.config.notifier_provider,
+            sent=False,
+            dry_run=self.config.dry_run,
+            error="ProviderError",
         )
 
     def prune_screenshots(self) -> None:
@@ -133,8 +149,17 @@ class QRWatchApp:
 
 
 def count_sent(results: tuple[NotificationResult, ...]) -> int:
-    return sum(1 for result in results if result.sent)
+    return sum(1 for result in results if result.sent and not result.incomplete)
 
 
 def count_failed(results: tuple[NotificationResult, ...]) -> int:
-    return sum(1 for result in results if result.error)
+    return sum(1 for result in results if result.incomplete)
+
+
+def notification_warning(window_seconds: float) -> str:
+    """Explain what a failed attempt means without exposing event details."""
+    return (
+        "Notification acceptance incomplete. Some recipients may have received mail. "
+        f"No automatic retry. Matching detections are suppressed for {window_seconds:g}s "
+        "from this detection. Check the provider before retrying."
+    )

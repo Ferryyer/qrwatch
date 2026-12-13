@@ -20,6 +20,11 @@ class NotificationResult:
     payload_length: int | None = None
     error: str | None = None
 
+    @property
+    def incomplete(self) -> bool:
+        """A dry run needs no acknowledgement. A live attempt needs full acceptance."""
+        return bool(self.error) or (not self.dry_run and not self.sent)
+
 
 class Notifier(Protocol):
     provider_name: str

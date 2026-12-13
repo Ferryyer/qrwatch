@@ -38,43 +38,34 @@ class EmailNotifier:
     )
 
     def notify(self, event: QREvent) -> NotificationResult:
-        message = self._build_message(event)
         try:
-            if self.smtp_use_ssl:
-                with self.smtp_ssl_factory(
-                    self.smtp_host,
-                    self.smtp_port,
-                    timeout=self.smtp_timeout_seconds,
-                ) as smtp:
-                    smtp.login(self.smtp_username, self.smtp_password)
-                    smtp.send_message(message)
-            else:
-                with self.smtp_factory(
-                    self.smtp_host,
-                    self.smtp_port,
-                    timeout=self.smtp_timeout_seconds,
-                ) as smtp:
+            message = self._build_message(event)
+            factory = self.smtp_ssl_factory if self.smtp_use_ssl else self.smtp_factory
+            with factory(
+                self.smtp_host,
+                self.smtp_port,
+                timeout=self.smtp_timeout_seconds,
+            ) as smtp:
+                if not self.smtp_use_ssl:
                     smtp.starttls()
-                    smtp.login(self.smtp_username, self.smtp_password)
-                    smtp.send_message(message)
-        except Exception as exc:  # pragma: no cover - exact SMTP errors vary.
-            LOGGER.warning(
-                "email notification failed provider=%s payload_hash=%s error_type=%s",
-                self.provider_name,
-                event.payload_hash,
-                exc.__class__.__name__,
+                smtp.login(self.smtp_username, self.smtp_password)
+                refused = smtp.send_message(message)
+        except Exception as exc:  # noqa: BLE001 - never expose message or server text
+            kind = type(exc)
+            error = (
+                kind.__name__
+                if kind.__module__ in {"builtins", "smtplib", "email.errors"}
+                else "ProviderError"
             )
-            return NotificationResult(
-                provider_name=self.provider_name,
-                sent=False,
-                dry_run=False,
-                payload_hash=event.payload_hash,
-                payload_length=len(event.payload),
-                error=exc.__class__.__name__,
-            )
+            return self._failure(event, error)
+
+        # send_message can return normally after accepting only some recipients.
+        # Do not log the mapping or retry recipients who may already have mail.
+        if refused:
+            return self._failure(event, "RecipientsRefused")
 
         LOGGER.info(
-            "email notification sent provider=%s payload_hash=%s payload_length=%s",
+            "email notification accepted provider=%s payload_hash=%s payload_length=%s",
             self.provider_name,
             event.payload_hash,
             len(event.payload),
@@ -85,6 +76,22 @@ class EmailNotifier:
             dry_run=False,
             payload_hash=event.payload_hash,
             payload_length=len(event.payload),
+        )
+
+    def _failure(self, event: QREvent, error: str) -> NotificationResult:
+        LOGGER.warning(
+            "email notification incomplete provider=%s payload_hash=%s error_type=%s",
+            self.provider_name,
+            event.payload_hash,
+            error,
+        )
+        return NotificationResult(
+            provider_name=self.provider_name,
+            sent=False,
+            dry_run=False,
+            payload_hash=event.payload_hash,
+            payload_length=len(event.payload),
+            error=error,
         )
 
     def notify_dry_run(self) -> NotificationResult:
