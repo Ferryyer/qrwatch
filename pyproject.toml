@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qrwatch"
-version = "0.2.0"
+version = "0.2.1"
 description = "Windows QR watcher with a screen-free OpenCV demo, local deduplication and dry-run notifications."
 readme = "README.md"
 license = "MIT"

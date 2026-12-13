@@ -15,6 +15,7 @@ from qrwatch.logging import redact_error
 LOGGER = logging.getLogger("qrwatch.background")
 
 STATUS_STOPPED = "stopped"
+STATUS_STOPPING = "stopping"
 STATUS_RUNNING = "running"
 STATUS_PAUSED = "paused"
 STATUS_DEGRADED = "degraded"
@@ -87,53 +88,78 @@ class BackgroundController:
         return thread is not None and thread.is_alive()
 
     def start(self) -> None:
-        """Start monitoring if the worker is not already running."""
+        """Start one worker, or resume it unless it is already shutting down."""
 
-        if self.is_alive:
-            self.resume()
-            return
-
-        self._stop_event.clear()
-        self._pause_event.clear()
-        self._thread = threading.Thread(
-            target=self._run_loop,
-            name="qrwatch-background",
-            daemon=True,
-        )
-        self._thread.start()
+        with self._lock:
+            if self.is_alive:
+                if self._stop_event.is_set():
+                    return
+                self._pause_event.clear()
+                changed = self._status != STATUS_RUNNING
+                self._status = STATUS_RUNNING
+            else:
+                self._stop_event.clear()
+                self._pause_event.clear()
+                self._thread = threading.Thread(
+                    target=self._run_loop,
+                    name="qrwatch-background",
+                    daemon=True,
+                )
+                self._thread.start()
+                return
+        if changed:
+            self._refresh()
+            LOGGER.info("background monitoring resumed")
 
     def pause(self) -> None:
-        """Pause capture and notification work while keeping the process alive."""
+        """Pause automatic captures without cancelling the current cycle."""
 
-        if self.is_alive:
+        with self._lock:
+            if not self.is_alive or self._stop_event.is_set():
+                return
             self._pause_event.set()
-            self._set_status(STATUS_PAUSED)
+            changed = self._status != STATUS_PAUSED
+            self._status = STATUS_PAUSED
+        if changed:
+            self._refresh()
             LOGGER.info("background monitoring paused")
 
     def resume(self) -> None:
-        """Resume monitoring or start it if it is stopped."""
+        self.start()
 
-        if not self.is_alive:
-            self.start()
-            return
-        self._pause_event.clear()
-        self._set_status(STATUS_RUNNING)
-        LOGGER.info("background monitoring resumed")
+    def stop(self, *, timeout: float | None = 5.0) -> bool:
+        """Request shutdown. False means the worker has not yet exited."""
 
-    def stop(self, *, timeout: float = 5.0) -> None:
-        """Request clean shutdown and wait briefly for the worker to exit."""
+        with self._lock:
+            thread = self._thread
+            active = thread is not None and thread.is_alive()
+            first_request = not self._stop_event.is_set()
+            self._stop_event.set()
+            self._pause_event.clear()
+            previous = self._status
+            if not active:
+                self._status = STATUS_STOPPED
+            elif first_request:
+                self._status = STATUS_STOPPING
+            changed = previous != self._status
+        if changed:
+            self._refresh()
 
-        self._stop_event.set()
-        self._pause_event.clear()
-        thread = self._thread
-        if thread is not None and thread.is_alive():
-            thread.join(timeout=timeout)
-        self._set_status(STATUS_STOPPED)
-        LOGGER.info("background monitoring stopped")
+        if not active:
+            return True
+        if thread is threading.current_thread():
+            return False
+        thread.join(timeout=timeout)
+        if thread.is_alive():
+            LOGGER.warning("background monitoring still stopping")
+            return False
+        return True
 
     def capture_now(self) -> RunSummary | None:
-        """Run one capture cycle immediately from a UI action."""
+        """Allow manual capture while paused, but never while stopping."""
 
+        if self.status == STATUS_STOPPING:
+            return None
         return self._capture("manual capture")
 
     def _capture(self, label: str) -> RunSummary | None:
@@ -176,19 +202,26 @@ class BackgroundController:
 
         self.start()
         try:
-            while self.is_alive:
-                thread = self._thread
-                if thread is None:
-                    break
-                thread.join(timeout=0.2)
+            while self.is_alive and not self._stop_event.wait(0.2):
+                pass
         except KeyboardInterrupt:
             LOGGER.info("shutdown requested by keyboard interrupt")
         finally:
-            self.stop()
-        return 0
+            stopped = self.stop()
+        return 0 if stopped else 1
 
     def _run_loop(self) -> None:
+        try:
+            self._monitor()
+        finally:
+            self._stop_event.set()
+            self._set_status(STATUS_STOPPED)
+            LOGGER.info("background monitoring stopped")
+
+    def _monitor(self) -> None:
         self._set_status(STATUS_RUNNING)
+        if self._stop_event.is_set():
+            return
         if hasattr(self.app, "prune_screenshots"):
             try:
                 self.app.prune_screenshots()
@@ -219,15 +252,16 @@ class BackgroundController:
             if self.status != STATUS_RUNNING:
                 self._set_status(STATUS_RUNNING)
 
+            if self._stop_event.is_set() or self._pause_event.is_set():
+                continue
             self._capture("background cycle")
             self._stop_event.wait(self.interval_seconds)
 
-        self._set_status(STATUS_STOPPED)
-        LOGGER.info("background monitoring loop exited cleanly")
-
     def _set_status(self, status: str) -> None:
         with self._lock:
-            if status != STATUS_STOPPED and self._pause_event.is_set():
+            if status != STATUS_STOPPED and self._stop_event.is_set() and self.is_alive:
+                status = STATUS_STOPPING
+            elif status != STATUS_STOPPED and self._pause_event.is_set():
                 status = STATUS_PAUSED
             if self._status == status:
                 return
