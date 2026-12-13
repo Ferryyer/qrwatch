@@ -100,11 +100,11 @@ python -m qrwatch --capture-once --monitor 0 --save-capture capture.png
 
 ### Shared deduplication state / 多实例去重
 
-Use the same local `QRWATCH_STATE_PATH` for scans that should share a suppression window. QRWatch locks an empty `.lock` file next to the JSON while reading and replacing it. Leave the lock file in place, including between restarts. Lock ownership ends when the file handle closes. A busy writer can delay another scan for up to five seconds. An invalid file stops the affected cycle and stays untouched. Inspect it locally or restore a known good copy with all writers stopped.
+Use the same local `QRWATCH_STATE_PATH` for scans that should share a suppression window. QRWatch locks an empty `.lock` file next to the JSON while reading and replacing it. Leave the lock file in place, including between restarts. Lock ownership ends when the file handle closes. A busy writer can delay another scan for up to five seconds. On Windows, if access to the final replacement is denied, the writer can retry that operation up to five times with 310 ms of scheduled waits in total. This never starts a new notification attempt. An invalid file stops the affected cycle and stays untouched. Inspect it locally or restore a known good copy with all writers stopped.
 
 Only hashes, times and observation counts are saved in the version 1 entries. A notification decision is recorded before delivery, so a send failure can still suppress a repeat during the window. The count records observations and does not confirm receipt.
 
-需要共用去重窗口的实例请使用同一份本地状态文件。相邻的空 `.lock` 文件用于协调写入，程序退出后仍会保留。检测到文件损坏或等待锁超时，本次处理会停止，原记录不会被清空。暂停所有写入后再检查文件或恢复备份。去重记录在发送前写入，发送失败时窗口内的重复提醒仍可能被抑制。
+需要共用去重窗口的实例请使用同一份本地状态文件。相邻的空 `.lock` 文件用于协调写入，程序退出后仍会保留。Windows 替换文件遇到访问或共享冲突时，只重试替换操作，最多额外五次，计划等待合计 310 毫秒。检测到文件损坏或等待锁超时，本次处理会停止，原记录不会被清空。暂停所有写入后再检查文件或恢复备份。去重记录在发送前写入，发送失败时窗口内的重复提醒仍可能被抑制。
 
 ### When a notification fails / 通知失败
 
