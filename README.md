@@ -125,9 +125,19 @@ Launch the desktop tray icon in the active Windows user session:
 python -m qrwatch --tray
 ```
 
-Tray menu controls:
+The first two rows show the worker status and counts since this tray process started.
+In dry-run mode, **eligible** counts alerts that passed deduplication. In live mode,
+**accepted** and **incomplete** show the outcomes of the notification attempts.
+**Suppressed** counts repeat observations in either mode. The counts include manual
+captures, survive pauses and reset on exit. They are kept in memory only.
 
-- **Status**: Shows `stopped`, `running`, `paused`, or `degraded`
+托盘前两行显示监控状态和本次启动以来的通知计数。试运行显示通过去重的提醒数，正式模式显示已完整接受和未完整确认的数量。
+重复观察被抑制的次数单独统计。手动捕获也计入，暂停或下一轮没有新码都不会清零。退出后计数清空，原有去重文件保留。
+通知失败时，后台会在警告日志中提示去重窗口。通知结果和捕获状态分别显示。
+
+Tray controls
+
+- **Status** shows `stopped`, `running`, `paused`, or `degraded`
 - **Start / Pause / Resume**: Control the background capture worker
 - **Capture once**: Trigger an immediate capture-and-detect cycle
 - **Open logs / Open screenshots / Open settings file**: Open local runtime directories or `config.env`

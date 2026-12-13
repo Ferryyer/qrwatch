@@ -40,4 +40,5 @@ pyinstaller --noconfirm --clean packaging\qrwatch.spec
 
 ### Common Troubleshooting
 - **Blank or black captures on multi-DPI displays**: Test `--monitor 0` (all monitors) vs `--monitor 1` (primary) with `--save-capture test.png` to verify which `mss` monitor index holds the target window, then delete `test.png` after checking.
-- **Tray icon starts in `degraded` state**: Click **Open logs** / **Open settings file** from the tray menu; verify `config.env` has valid `QRWATCH_SMTP_*` settings or revert `QRWATCH_DRY_RUN=true` until credentials are configured.
+- **Incomplete notifications** appear in the tray session counts. Check the warning log for the suppression window. A recipient may already have received mail. Avoid retrying blindly.
+- **Degraded capture** can indicate a missing monitor or detection error. Use **Open logs** to check locally. Delivery counts are independent of worker status.

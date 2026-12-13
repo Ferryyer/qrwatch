@@ -50,6 +50,7 @@ python -m qrwatch --tray --config .env
 | Exit `0` with `QR Watch started in dry-run mode` | Safe default active (`QRWATCH_DRY_RUN=true` or `--dry-run`); external sends suppressed while `qr_detections` and `suppressed_events` still increment. |
 | Exit `0` with `suppressed_events > 0` | A matching code was seen within the configured window. A new detection becomes eligible when that window expires. Use a positive `--dedup-window` value. |
 | Exit `1` with `notifications_failed > 0` | A one-shot capture had an incomplete notification. Some recipients may have received mail. Check the provider locally before retrying. Restarting does not reset the saved window. |
+| Tray shows incomplete notifications | Check the provider before retrying. The session counts include manual scans and survive pauses. They reset at process exit. A suppressed observation does not confirm an earlier send. |
 | Tray status `degraded` | Inspect the local log for capture or detection errors. Keep screenshots, QR contents and settings private. |
 | Exit `2` (`ConfigError`) | Invalid CLI flag, missing required SMTP setting when `QRWATCH_DRY_RUN=false`, or malformed `.env` value; fix the reported variable without echoing secrets in chat. |
 | Exit `2` (`CaptureBackendUnavailable` / `DetectorBackendUnavailable`) | Headless/non-desktop session or missing `mss` / `opencv-python` runtime libraries; install `.[dev]` or run capture modes inside an active desktop session. |

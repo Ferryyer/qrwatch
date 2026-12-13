@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from qrwatch.app import QRWatchApp
-from qrwatch.background import BackgroundController, STATUS_PAUSED, STATUS_RUNNING
+from qrwatch.background import STATUS_PAUSED, STATUS_RUNNING, BackgroundController
 from qrwatch.config import AppConfig, default_config_path, write_starter_config
 from qrwatch.logging import configure_logging
 
@@ -25,26 +26,40 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
         ) from exc
 
     configure_logging(config.log_dir, level=config.log_level, console=False)
+    closing = threading.Event()
+    refresh_lock = threading.Lock()
+
+    def refresh_menu():
+        with refresh_lock:
+            if not closing.is_set():
+                icon.update_menu()
+
     controller = BackgroundController(
         QRWatchApp(config),
         monitor_index=monitor_index,
+        on_change=refresh_menu,
     )
+
+    def notification_label(item):
+        totals = controller.notification_totals
+        if config.dry_run:
+            return f"Dry run: {totals.eligible} eligible, {totals.suppressed} suppressed"
+        return (
+            f"Session: {totals.accepted} accepted, {totals.incomplete} incomplete, "
+            f"{totals.suppressed} suppressed"
+        )
 
     def start(icon, item):
         controller.start()
-        icon.update_menu()
 
     def pause(icon, item):
         controller.pause()
-        icon.update_menu()
 
     def resume(icon, item):
         controller.resume()
-        icon.update_menu()
 
     def capture_once(icon, item):
         controller.capture_now()
-        icon.update_menu()
 
     def open_logs(icon, item):
         open_directory(controller.folders.log_dir)
@@ -57,8 +72,13 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
         write_starter_config(settings_path)
         open_file(settings_path)
 
+    def stop_monitoring():
+        if not closing.is_set():
+            closing.set()
+            controller.stop()
+
     def exit_app(icon, item):
-        controller.stop()
+        stop_monitoring()
         icon.stop()
 
     menu = pystray.Menu(
@@ -67,6 +87,7 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
             None,
             enabled=False,
         ),
+        pystray.MenuItem(notification_label, None, enabled=False),
         pystray.MenuItem(
             "Start",
             start,
@@ -96,7 +117,10 @@ def run_tray(config: AppConfig, *, monitor_index: int | None = None) -> int:
         "QR Watch",
         menu,
     )
-    icon.run()
+    try:
+        icon.run()
+    finally:
+        stop_monitoring()
     return 0
 
 
