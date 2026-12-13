@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Sequence
 
 from qrwatch.app import QRWatchApp
 from qrwatch.capture import CaptureBackendUnavailable, CaptureError
@@ -19,6 +19,7 @@ from qrwatch.config import (
     parse_positive_int,
 )
 from qrwatch.detectors import DetectorBackendUnavailable, QRDetectionError
+from qrwatch.state import DeduplicationStateError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -238,6 +239,7 @@ def main(
     except (
         CaptureBackendUnavailable,
         CaptureError,
+        DeduplicationStateError,
         DetectorBackendUnavailable,
         QRDetectionError,
     ) as exc:
